@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal</title>
+<style>
+@font-face { font-family: VT323; src: url(/assets/fonts/VT323-Regular.ttf); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #d9d9d4; color: #000; font: 20px/1.3 VT323, monospace; }
+button, input, textarea, select { font: inherit; color: inherit; background: #fff; border: 2px solid #000; border-radius: 0; padding: 6px 10px; }
+button { cursor: pointer; }
+button:hover:not(:disabled), button[aria-selected=true] { background: #000; color: #20c20e; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid #20c20e; outline-offset: 1px; }
+header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 2px solid #000; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#state { margin-left: auto; }
+main { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(0, 1.3fr); gap: 24px; padding: 24px 20px; align-items: start; }
+.box { background: #fff; border: 2px solid #000; box-shadow: 4px 4px 0 #000; padding: 16px; margin-bottom: 20px; }
+.box.active { outline: 3px solid #20c20e; }
+h2 { margin: 0 0 12px; font-size: 28px; font-weight: normal; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+label { display: block; margin-bottom: 10px; }
+label > input, label > textarea { display: block; width: 100%; }
+textarea { min-height: 110px; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row input[type=number] { width: 76px; }
+.thumb { width: 110px; height: 74px; object-fit: cover; border: 2px solid #000; background: #d9d9d4; }
+#side { position: sticky; top: 90px; }
+#frame { position: relative; overflow: hidden; border: 2px solid #000; box-shadow: 4px 4px 0 #000; background: #fff; aspect-ratio: 1280 / 800; }
+#frame iframe { width: 1280px; height: 800px; border: 0; transform-origin: 0 0; position: absolute; }
+#msg { white-space: pre-wrap; margin: 20px 20px 0; padding: 12px 16px; background: #fff; border: 2px solid #000; }
+#msg.bad { background: #ffe1dc; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } #side { position: static; order: -1; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="row" role="tablist">
+    <button role="tab" id="tab-inanities">inanities</button>
+    <button role="tab" id="tab-upTo">studio notes</button>
+  </div>
+  <span id="state" role="status"></span>
+  <button id="save">save draft</button>
+  <button id="publish">publish</button>
+</header>
+<p id="msg" role="alert" hidden></p>
+<main>
+  <div id="editor"></div>
+  <div id="side"><div id="frame"><iframe id="preview" title="Preview"></iframe></div><p id="hint"></p></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let data, tab = 'inanities', current, dirty = false, busy = false, repo = { changed: 0, ahead: [] };
+
+async function api(path, body) {
+  const res = await fetch('/api/' + path, body === undefined ? {} : { method: 'POST', body: body instanceof Blob ? body : JSON.stringify(body) });
+  if (!res.ok) throw new Error(await res.text());
+  return res;
+}
+function say(text, bad) { $('msg').hidden = !text; $('msg').textContent = text || ''; $('msg').className = bad ? 'bad' : ''; if (text) scrollTo(0, 0); }
+async function doing(label, fn) {
+  if (busy) return;
+  busy = true; say(''); showState(label);
+  try { await fn(); } catch (e) { say(e.message === 'Failed to fetch' ? 'The portal has stopped. Run npm run portal again; this page still has your text.' : e.message, true); }
+  busy = false; showState();
+}
+function showState(label) {
+  const pending = repo.changed || repo.ahead.length;
+  $('state').textContent = label || (dirty ? 'unsaved changes' : pending ? 'saved, not published' : 'everything is published');
+  $('save').disabled = busy || !dirty;
+  $('publish').disabled = busy || !(dirty || pending);
+}
+function touch() { dirty = true; showState(); preview(); }
+
+function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; }
+function field(item, key, label, type = 'text') {
+  const node = el(type === 'textarea' ? `<label>${label}<textarea></textarea></label>` : `<label>${label}<input type="${type}"></label>`);
+  const input = node.lastElementChild;
+  input.value = item[key] || '';
+  input.oninput = () => { item[key] = input.value; current = item; touch(); };
+  return node;
+}
+function card(title, list, item) {
+  const box = el('<section class="box"><h2><span></span><button>delete</button></h2></section>');
+  box.querySelector('span').textContent = title;
+  box.querySelector('button').onclick = () => {
+    if (!confirm('Delete this?')) return;
+    list.splice(list.indexOf(item), 1);
+    if (current === item) current = null;
+    touch(); draw();
+  };
+  box.addEventListener('focusin', () => select(item, box));
+  box.addEventListener('click', () => { if (list.includes(item)) select(item, box); });
+  box.classList.toggle('active', current === item);
+  return box;
+}
+function select(item, box) {
+  if (current === item) return;
+  current = item;
+  document.querySelectorAll('.box').forEach((b) => b.classList.toggle('active', b === box));
+  if (tab === 'inanities') preview();
+}
+function picker(text, accept, fn) {
+  const row = el(`<div class="row"><button>${text}</button><input type="file" accept="${accept}" hidden></div>`);
+  const input = row.querySelector('input');
+  row.querySelector('button').onclick = () => input.click();
+  input.onchange = () => { const file = input.files[0]; input.value = ''; if (file) doing('uploading…', () => fn(file)); };
+  return row;
+}
+function add(list, item, first) {
+  current = item;
+  first ? list.unshift(item) : list.push(item);
+  touch(); draw();
+  const box = document.querySelector('.box.active');
+  if (box) { box.scrollIntoView({ block: 'center' }); box.querySelector('textarea, input:not([type=date]):not([type=file])')?.focus(); }
+}
+
+// Redrawing through a canvas shrinks the photo and drops its metadata, including location.
+async function prepareImage(file) {
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); } catch {
+    if (!/\.hei[cf]$/i.test(file.name)) throw new Error("Couldn't open that image. Try a JPG or PNG.");
+    bitmap = await createImageBitmap(await (await api('heic', file)).blob());
+  }
+  const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const png = file.type === 'image/png';
+  const blob = await new Promise((r) => canvas.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.88));
+  return { blob, name: file.name.replace(/\.[^.]+$/, '') + (png ? '.png' : '.jpg') };
+}
+const send = async (kind, name, blob) => (await (await api(`upload?kind=${kind}&name=${encodeURIComponent(name)}`, blob)).json()).path;
+
+function position(item) {
+  const row = el(`<div class="row">
+    <select aria-label="Vertical edge"><option>top</option><option>bottom</option></select><input type="number" min="0" max="100" aria-label="Vertical percent">%
+    <select aria-label="Horizontal edge"><option>left</option><option>right</option></select><input type="number" min="0" max="100" aria-label="Horizontal percent">%</div>`);
+  const inputs = [...row.querySelectorAll('select, input')];
+  ['y', 'yPct', 'x', 'xPct'].forEach((key, i) => {
+    inputs[i].value = item[key];
+    inputs[i].oninput = () => { item[key] = i % 2 ? Number(inputs[i].value) : inputs[i].value; touch(); };
+  });
+  return row;
+}
+const heading = (text) => { const h = el('<h2></h2>'); h.textContent = text; return h; };
+const button = (text, fn) => { const b = el('<button style="margin-bottom:20px"></button>'); b.textContent = text; b.onclick = fn; return b; };
+
+function draw() {
+  const root = $('editor');
+  root.replaceChildren();
+  for (const t of ['inanities', 'upTo']) $('tab-' + t).setAttribute('aria-selected', t === tab);
+  if (tab === 'inanities') {
+    $('hint').textContent = 'The entry with the latest date is the one visitors see first.';
+    root.append(button('+ new inanity', () => {
+      const now = new Date();
+      add(data.inanities, { date: new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10), image: '', text: '' });
+    }));
+    // Newest first here; the saved file stays oldest first.
+    for (const e of data.inanities.map((e, i) => [e, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(([e]) => e)) {
+      const box = card(e.date, data.inanities, e);
+      const pick = picker(e.image ? 'change image' : 'choose image', 'image/*,.heic,.heif', async (file) => {
+        const { blob, name } = await prepareImage(file);
+        e.image = await send('image', name, blob);
+        current = e; touch(); draw();
+      });
+      if (e.image) pick.prepend(el(`<img class="thumb" alt="" loading="lazy" src="${esc(e.image)}">`));
+      box.append(field(e, 'text', 'text', 'textarea'), field(e, 'date', 'date', 'date'), pick);
+      root.append(box);
+    }
+  } else {
+    const { notes, scans, sounds } = data.upTo;
+    const at = { y: 'top', yPct: 10, x: 'left', xPct: 65 };
+    $('hint').textContent = 'Drag the note and scan boxes to move them. Positions are percentages, so they shift with the size of the window.';
+    root.append(heading('notes'));
+    for (const n of notes) { const b = card(n.title || 'new note', notes, n); b.append(field(n, 'title', 'heading'), field(n, 'text', 'text', 'textarea'), position(n)); root.append(b); }
+    root.append(button('+ new note', () => add(notes, { title: '', text: '', ...at })), heading('3D scans'));
+    for (const s of scans) { const b = card(s.title || 'new scan', scans, s); b.append(field(s, 'title', 'heading'), field(s, 'url', 'p3d.in embed link', 'url'), position(s)); root.append(b); }
+    root.append(button('+ new scan', () => add(scans, { title: '', url: '', ...at })), heading('sounds'));
+    for (const s of sounds) {
+      const b = card(s.title || 'new sound', sounds, s);
+      const pick = picker(s.src ? 'change audio' : 'choose audio', '.mp3,.m4a,.wav', async (file) => { s.src = await send('audio', file.name, file); current = s; touch(); draw(); });
+      if (s.src) pick.prepend(el(`<audio controls preload="none" src="${esc(s.src)}"></audio>`));
+      b.append(field(s, 'title', 'name'), pick); root.append(b);
+    }
+    root.append(button('+ new sound', () => add(sounds, { title: '', src: '' })));
+  }
+}
+
+let timer;
+function preview() { clearTimeout(timer); timer = setTimeout(renderPreview, 250); }
+function renderPreview() {
+  const head = '<!DOCTYPE html><link rel="stylesheet" href="/assets/css/main.min.css"><link rel="stylesheet" href="/assets/css/vendors.min.css">';
+  let html;
+  if (tab === 'inanities') {
+    const latest = data.inanities.reduce((a, b) => (!a || b.date >= a.date ? b : a), null);
+    const e = data.inanities.includes(current) ? current : latest || { image: '', text: '' };
+    html = `${head}<body id="inane-home" style="background-image:url(${esc(e.image)})"><div id="landing"><button class="nav-button left">previous</button><a id="back-btn">Back</a><button class="nav-button right">next</button><div id="inane-card"><p id="inane-text">${esc(e.text).replace(/\n/g, '<br>')}</p></div></div>`;
+  } else {
+    const { notes, scans, sounds } = data.upTo;
+    const at = (b) => `style="${b.y}:${b.yPct}%;${b.x}:${b.xPct}%"`;
+    html = `${head}<body class="curious-page"><a id="back-btn">Back</a>`
+      + notes.map((n, i) => `<div class="retro-box" data-k="notes" data-i="${i}" ${at(n)}><h2>${esc(n.title)}</h2><p>${esc(n.text).replace(/\n/g, '<br>')}</p></div>`).join('')
+      + scans.map((s, i) => `<div class="retro-box iframe-box" data-k="scans" data-i="${i}" ${at(s)}><h2>${esc(s.title)}</h2><iframe style="pointer-events:none" src="${/^https:/.test(s.url) ? esc(s.url) : 'about:blank'}"></iframe></div>`).join('')
+      + `<div class="retro-box audio-player" style="bottom:5%;left:20%"><h2>Sounds</h2><ul id="audio-list">${sounds.map((s) => `<li>${esc(s.title)}</li>`).join('')}</ul><audio controls></audio></div>`;
+  }
+  $('preview').srcdoc = html;
+}
+$('preview').onload = () => {
+  const doc = $('preview').contentDocument, win = $('preview').contentWindow;
+  doc.addEventListener('click', (e) => e.preventDefault());
+  doc.querySelectorAll('[data-k]').forEach((box) => {
+    box.style.cursor = 'move'; box.style.userSelect = 'none'; box.style.touchAction = 'none';
+    box.onpointerdown = (down) => {
+      const item = data.upTo[box.dataset.k][box.dataset.i], x0 = box.offsetLeft, y0 = box.offsetTop;
+      let moved = false;
+      box.setPointerCapture(down.pointerId);
+      box.onpointermove = (e) => {
+        moved = true;
+        const x = Math.max(0, x0 + e.clientX - down.clientX), y = Math.max(0, y0 + e.clientY - down.clientY);
+        const w = win.innerWidth, h = win.innerHeight, pct = (v) => Math.min(100, Math.max(0, Math.round(v * 100)));
+        item.xPct = pct(item.x === 'right' ? (w - x - box.offsetWidth) / w : x / w);
+        item.yPct = pct(item.y === 'bottom' ? (h - y - box.offsetHeight) / h : y / h);
+        box.style[item.x] = item.xPct + '%'; box.style[item.y] = item.yPct + '%';
+      };
+      box.onpointerup = box.onpointercancel = () => {
+        box.onpointermove = box.onpointerup = box.onpointercancel = null;
+        if (moved) { current = item; dirty = true; showState(); draw(); }
+      };
+    };
+  });
+};
+new ResizeObserver(([e]) => { $('preview').style.transform = `scale(${e.contentRect.width / 1280})`; }).observe($('frame'));
+
+async function saveDraft() {
+  const next = await (await api('save', data)).json();
+  data = next; current = null; dirty = false;
+  repo = await (await api('status')).json();
+  draw(); renderPreview();
+}
+$('save').onclick = () => doing('saving…', saveDraft);
+$('publish').onclick = () => {
+  const others = repo.ahead.length ? `\n\nThis also publishes earlier commits:\n- ${repo.ahead.join('\n- ')}` : '';
+  const message = prompt(`Publish to your live site? This note goes in the public git history.${others}`, tab === 'inanities' ? 'new inanity' : 'update studio notes');
+  if (message === null) return;
+  doing('publishing…', async () => {
+    if (dirty) await saveDraft();
+    try { repo = await (await api('publish', { message })).json(); } catch (e) { repo = await (await api('status')).json(); throw e; }
+    say('Published. The live site usually updates within a few minutes.');
+  });
+};
+for (const t of ['inanities', 'upTo']) $('tab-' + t).onclick = () => { tab = t; current = null; draw(); renderPreview(); };
+addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+
+doing('loading…', async () => {
+  data = await (await api('content')).json();
+  draw(); renderPreview();
+  repo = await (await api('status')).json();
+});
+</script>
+</body>
+</html>

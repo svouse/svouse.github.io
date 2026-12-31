@@ -1,0 +1,44 @@
+{
+  "notes": [
+    {
+      "title": "Studio Notes",
+      "text": "Kiln debugging. Working on wax.",
+      "y": "top",
+      "yPct": 10,
+      "x": "left",
+      "xPct": 5
+    },
+    {
+      "title": "Misc",
+      "text": "I have finished fermenting my hot sauce and drying some persimmons.",
+      "y": "top",
+      "yPct": 40,
+      "x": "right",
+      "xPct": 5
+    }
+  ],
+  "scans": [
+    {
+      "title": "This week's WIP scan #1",
+      "url": "https://p3d.in/e/mHhQl+spin+load+shading,dl,share,spin,link,border-hidden",
+      "y": "top",
+      "yPct": 20,
+      "x": "left",
+      "xPct": 40
+    },
+    {
+      "title": "This week's WIP scan #2",
+      "url": "https://p3d.in/e/u07LW+spin+load+shading,dl,share,spin,link,border-hidden",
+      "y": "top",
+      "yPct": 55,
+      "x": "right",
+      "xPct": 25
+    }
+  ],
+  "sounds": [
+    {
+      "title": "dragging a pot on the studio floor",
+      "src": "/assets/audio/pot_shortened.mp3"
+    }
+  ]
+}

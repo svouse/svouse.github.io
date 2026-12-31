@@ -15,35 +15,29 @@ permalink: /pages/what_is_sage_up_to/
 
 <a id="back-btn" href="/">Back</a>
 
-<!-- Randomly Positioned Divs -->
-<div class="retro-box" style="top: 10%; left: 5%;">
-    <h2>Studio Notes</h2>
-    <p>Kiln debugging. Working on wax.</p>
+<!-- Content lives in _data/up_to.json -->
+{% for box in site.data.up_to.notes %}
+<div class="retro-box" style="{{ box.y }}: {{ box.yPct }}%; {{ box.x }}: {{ box.xPct }}%;">
+    <h2>{{ box.title | escape }}</h2>
+    <p>{{ box.text | escape | newline_to_br }}</p>
 </div>
-
-<div class="retro-box" style="top: 40%; right: 5%;">
-    <h2>Misc</h2>
-    <p>I have finished fermenting my hot sauce and drying some persimmons.</p>
-</div>
+{% endfor %}
 
 <!-- iFrame Embeds -->
-<div class="retro-box iframe-box" style="top: 20%; left: 40%;">
-    <h2>This week's WIP scan #1</h2>
-    <iframe allowfullscreen loading="lazy" frameborder="0"
-                    src="https://p3d.in/e/mHhQl+spin+load+shading,dl,share,spin,link,border-hidden"></iframe>
+{% for box in site.data.up_to.scans %}
+<div class="retro-box iframe-box" style="{{ box.y }}: {{ box.yPct }}%; {{ box.x }}: {{ box.xPct }}%;">
+    <h2>{{ box.title | escape }}</h2>
+    <iframe allowfullscreen loading="lazy" frameborder="0" src="{{ box.url | escape }}"></iframe>
 </div>
-
-<div class="retro-box iframe-box" style="top: 55%; right: 25%;">
-    <h2>This week's WIP scan #2</h2>
-    <iframe allowfullscreen loading="lazy" frameborder="0"
-                src="https://p3d.in/e/u07LW+spin+load+shading,dl,share,spin,link,border-hidden"></iframe>
-</div>
+{% endfor %}
 
 <!-- Audio Playlist -->
 <div class="retro-box audio-player" style="bottom: 5%; left: 20%;">
     <h2>Sounds</h2>
     <ul id="audio-list">
-        <li data-src="/assets/audio/pot_shortened.mp3">dragging a pot on the studio floor</li>
+        {% for sound in site.data.up_to.sounds %}
+        <li data-src="{{ sound.src | escape }}">{{ sound.title | escape }}</li>
+        {% endfor %}
     </ul>
     <audio id="audio-player" controls>
         <source id="audio-source" src="" type="audio/mp3">

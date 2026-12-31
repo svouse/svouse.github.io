@@ -21,6 +21,7 @@ permalink: /pages/inane-home/
 <!-- Then load your scripts -->
 <script defer src="/assets/js/vendors.min.js"></script>
 <script defer src="/assets/js/app.min.js"></script>
+<script type="application/json" id="inanity-data">{{ site.data.inanities | jsonify | replace: "</", "<\/" }}</script>
 <script defer src="/assets/js/daily-inanity.min.js"></script>
 </head>
 

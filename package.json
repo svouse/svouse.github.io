@@ -4,6 +4,7 @@
   "description": "",
   "scripts": {
     "dev": "gulp",
+    "portal": "node _portal/server.js",
     "prod": "gulp build"
   },
   "author": "Long Do",
