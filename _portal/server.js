@@ -64,7 +64,8 @@ function clean({ inanities, upTo }) {
     upTo: {
       notes: upTo.notes.map((n) => ({ title: str(n.title, 'A note heading'), text: str(n.text, `The note "${n.title}"`), ...pos(n) })),
       scans: upTo.scans.map((s) => {
-        const url = str(s.url, `Link for "${s.title}"`);
+        // p3d.in only allows its /e/ links to be embedded, so turn share links into those.
+        const url = str(s.url, `Link for "${s.title}"`).replace(/^https:\/\/p3d\.in\/(?!e\/)/, 'https://p3d.in/e/');
         if (!/^https:\/\//.test(url)) throw fail(400, `Link for "${s.title}" should start with https://`);
         return { title: str(s.title, 'A scan heading'), url, ...pos(s) };
       }),

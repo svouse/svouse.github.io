@@ -1762,6 +1762,99 @@ section.active {
   box-shadow: 4px 4px 0px black;
 }
 
+/* Movable windows on the studio notes page */
+.curious-page .retro-box {
+  &[hidden] {
+    display: none;
+  }
+
+  h2 {
+    margin: -20px -20px 15px;
+    padding: 12px 54px 12px 20px;
+    border-bottom: 2px solid black;
+    cursor: move;
+    user-select: none;
+    touch-action: none;
+  }
+}
+
+.window-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font: inherit;
+  line-height: 1;
+}
+
+#window-tray {
+  position: fixed;
+  left: 10px;
+  bottom: 10px;
+  z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+
+  /* Closed windows look like files on a desktop */
+  button {
+    width: 110px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-align: center;
+    font-family: 'VT323', monospace;
+    font-size: 1.2rem;
+    line-height: 1.1;
+  }
+
+  img {
+    display: block;
+    width: 64px;
+    height: 60px;
+    margin: 0 auto 6px;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+
+  span {
+    display: inline-block;
+    max-width: 100%;
+    padding: 2px 6px;
+    background: white;
+    color: black;
+    border: 2px solid black;
+    overflow-wrap: anywhere;
+  }
+
+  button:hover span,
+  button:focus-visible span {
+    background: black;
+    color: #20c20e;
+  }
+}
+
+.window-close {
+  background: white;
+  color: black;
+  border: 2px solid black;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: black;
+    color: #20c20e;
+  }
+}
+
+.curious-page #back-btn {
+  z-index: 1000;
+}
+
 /* iFrame Boxes */
 .iframe-box iframe {
   width: 100%;
